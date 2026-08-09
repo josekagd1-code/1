@@ -2,31 +2,44 @@
 
 Este repositorio contiene un prototipo de una app iOS (Swift + SwiftUI) para gestionar un inventario/almacén. Funcionalidades incluidas:
 
-- Crear ítems con ubicación (letra + número), descripción y foto.
-- Generar un código QR único por ítem (formato inv://item/{uuid}).
-- Escanear códigos QR para abrir el detalle del ítem.
-- Persistencia local simple (JSON en Documents + imágenes en Documents).
+- Crear ítems con ubicación (letra + número, ej. "A12"), descripción y foto.
+- Generar un código QR único por ítem (formato `inv://item/{uuid}`).
+- Escanear códigos QR con la cámara para abrir directamente el detalle del ítem.
+- Abrir un ítem tocando su QR desde fuera de la app (deep link `inv://item/{uuid}`).
+- Editar y eliminar ítems (borra también la foto asociada).
+- Buscar ítems por casillero o descripción.
+- Compartir la imagen del QR (para imprimir una etiqueta, por ejemplo).
+- Persistencia local simple (JSON en Documents + imágenes JPEG en Documents).
 
-Ejecución:
-1. Abre Xcode y crea un nuevo proyecto (App) o abre los archivos en un proyecto existente.
-2. Asegúrate de usar SwiftUI y Swift.
-3. Añade estos keys en Info.plist:
-   - Privacy - Camera Usage Description (NSCameraUsageDescription): "Usamos la cámara para escanear códigos QR"
-   - Privacy - Photo Library Usage Description (NSPhotoLibraryUsageDescription): "Acceso a fotos para seleccionar imagen del objeto"
-4. Ejecuta en un simulador para probar creación/listado/QR. Para probar el escáner QR usa un dispositivo real.
+## Puesta en marcha
 
-Archivos incluidos (en la rama `inventario-prototipo`):
-- InventarioApp/Item.swift
-- InventarioApp/DataStore.swift
-- InventarioApp/QRGenerator.swift
-- InventarioApp/QRScannerView.swift
-- InventarioApp/PhotoPicker.swift
-- InventarioApp/ContentView.swift
-- InventarioApp/AddItemView.swift
+1. Abre Xcode → File → New → Project → App (Interface: SwiftUI, Language: Swift).
+2. Arrastra la carpeta `InventarioApp/` de este repo al proyecto (asegúrate de que los archivos se copien y se añadan al target). Elimina el `ContentView.swift` y el archivo `@main App` que Xcode genera por defecto, ya que este prototipo trae los suyos.
+3. En el target → pestaña **Info**, añade:
+   - `Privacy - Camera Usage Description` (`NSCameraUsageDescription`): "Usamos la cámara para escanear códigos QR"
+   - `Privacy - Photo Library Usage Description` (`NSPhotoLibraryUsageDescription`): "Acceso a fotos para seleccionar imagen del objeto"
+   - Un **URL Type** con el esquema `inv` (para que el sistema abra la app al tocar un enlace `inv://item/{uuid}`, por ejemplo desde un lector de QR externo o una nota).
+4. Compila y ejecuta. La creación de ítems, el listado y la generación de QR funcionan en el simulador; para probar el **escaneo con cámara** necesitas un dispositivo real.
 
-Próximos pasos sugeridos:
-- Migrar a Core Data + CloudKit para sincronización entre dispositivos.
-- Añadir export CSV / generación de etiquetas PDF.
-- Añadir autenticación y permisos por usuario.
+## Archivos incluidos (`InventarioApp/`)
 
-Si quieres que adapte el prototipo (Core Data, export CSV, UI/UX) o que cree un proyecto Xcode completo, dímelo y lo preparo.
+- `InventarioApp.swift` — punto de entrada de la app; maneja el deep link `inv://item/{uuid}`.
+- `Item.swift` — modelo del ítem (ubicación, descripción, foto, payload del QR).
+- `ItemLink.swift` — construye/parsea el esquema `inv://item/{uuid}`.
+- `DataStore.swift` — persistencia local (JSON + fotos en Documents).
+- `QRGenerator.swift` — genera la imagen del QR a partir del payload del ítem.
+- `QRScannerView.swift` — escáner de QR con AVFoundation.
+- `PhotoPicker.swift` — selector de fotos (PhotosUI).
+- `ContentView.swift` — lista/búsqueda de ítems, acceso a escanear y agregar.
+- `AddItemView.swift` — formulario para crear un ítem nuevo.
+- `EditItemView.swift` — formulario para editar un ítem existente.
+- `ItemDetailView.swift` — detalle del ítem: foto, descripción y su QR (compartible).
+
+## Próximos pasos sugeridos
+
+- Migrar a Core Data + CloudKit para sincronizar el inventario entre varios dispositivos/usuarios.
+- Añadir export CSV / generación de hojas de etiquetas QR en PDF para imprimir.
+- Añadir autenticación y permisos por usuario si varias personas van a usar el almacén.
+- Soportar múltiples fotos por ítem y categorías/etiquetas de búsqueda.
+
+Si quieres que adapte el prototipo (Core Data, export CSV, UI/UX) o que prepare un proyecto Xcode completo (`.xcodeproj`) listo para abrir, dímelo y lo preparo.
