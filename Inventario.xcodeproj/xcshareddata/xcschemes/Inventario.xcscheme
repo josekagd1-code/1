@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "00000000000000000000002D"
+               BlueprintIdentifier = "000000000000000000000039"
                BuildableName = "Inventario.app"
                BlueprintName = "Inventario"
                ReferencedContainer = "container:Inventario.xcodeproj">
@@ -44,7 +44,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "00000000000000000000002D"
+            BlueprintIdentifier = "000000000000000000000039"
             BuildableName = "Inventario.app"
             BlueprintName = "Inventario"
             ReferencedContainer = "container:Inventario.xcodeproj">
@@ -61,7 +61,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "00000000000000000000002D"
+            BlueprintIdentifier = "000000000000000000000039"
             BuildableName = "Inventario.app"
             BlueprintName = "Inventario"
             ReferencedContainer = "container:Inventario.xcodeproj">

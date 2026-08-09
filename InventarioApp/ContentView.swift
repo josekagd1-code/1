@@ -1,3 +1,4 @@
+import CloudKit
 import CoreData
 import SwiftUI
 
@@ -19,6 +20,12 @@ struct ContentView: View {
     @State private var showingScanError = false
     @State private var scanErrorMessage = ""
     @State private var navigationPath = NavigationPath()
+
+    @State private var isPreparingShare = false
+    @State private var activeShare: CKShare?
+    @State private var showingShareSheet = false
+    @State private var showingShareError = false
+    @State private var shareErrorMessage = ""
 
     private var filteredItems: [Item] {
         guard !searchText.isEmpty else { return Array(items) }
@@ -59,12 +66,23 @@ struct ContentView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
+                ToolbarItemGroup(placement: .navigationBarLeading) {
                     Button {
                         showingScanner = true
                     } label: {
                         Image(systemName: "qrcode.viewfinder")
                     }
+
+                    Button {
+                        shareWarehouse()
+                    } label: {
+                        if isPreparingShare {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "person.2.badge.plus")
+                        }
+                    }
+                    .disabled(isPreparingShare)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -97,6 +115,19 @@ struct ContentView: View {
         } message: {
             Text(scanErrorMessage)
         }
+        .sheet(isPresented: $showingShareSheet) {
+            if let activeShare {
+                CloudSharingView(
+                    share: activeShare,
+                    container: CKContainer(identifier: PersistenceController.cloudKitContainerIdentifier)
+                )
+            }
+        }
+        .alert("No se pudo compartir el almacén", isPresented: $showingShareError) {
+            Button("OK") {}
+        } message: {
+            Text(shareErrorMessage)
+        }
         .onChange(of: deepLinkRouter.pendingItemID) { itemID in
             guard let itemID, let item = Item.fetchItem(id: itemID, in: viewContext) else { return }
             navigationPath.append(item.objectID)
@@ -113,6 +144,27 @@ struct ContentView: View {
             return
         }
         navigationPath.append(item.objectID)
+    }
+
+    private func shareWarehouse() {
+        isPreparingShare = true
+        let warehouse = Warehouse.fetchOrCreateDefault(in: viewContext)
+        Task {
+            do {
+                let share = try await PersistenceController.shared.shareWarehouse(warehouse)
+                await MainActor.run {
+                    activeShare = share
+                    showingShareSheet = true
+                    isPreparingShare = false
+                }
+            } catch {
+                await MainActor.run {
+                    shareErrorMessage = "Inténtalo de nuevo: \(error.localizedDescription)"
+                    showingShareError = true
+                    isPreparingShare = false
+                }
+            }
+        }
     }
 }
 

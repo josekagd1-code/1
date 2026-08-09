@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct InventarioApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     let persistenceController = PersistenceController.shared
     @StateObject private var deepLinkRouter = DeepLinkRouter()
 

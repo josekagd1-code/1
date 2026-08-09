@@ -64,6 +64,7 @@ struct AddItemView: View {
         item.photoData = selectedImageData
         item.createdAt = Date()
         item.updatedAt = Date()
+        item.warehouse = Warehouse.fetchOrCreateDefault(in: viewContext)
 
         do {
             try viewContext.save()

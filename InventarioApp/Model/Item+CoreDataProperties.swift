@@ -13,6 +13,7 @@ extension Item {
     @NSManaged public var photoData: Data?
     @NSManaged public var createdAt: Date?
     @NSManaged public var updatedAt: Date?
+    @NSManaged public var warehouse: Warehouse?
 }
 
 extension Item: Identifiable {

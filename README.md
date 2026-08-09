@@ -13,6 +13,9 @@ Este repositorio contiene un prototipo de una app iOS (Swift + SwiftUI) para ges
   se sincroniza automáticamente entre todos los dispositivos con la misma cuenta de iCloud,
   sin necesidad de backend propio. Las fotos se guardan como Binary Data con almacenamiento
   externo, así que CloudKit las sincroniza como CKAsset de forma eficiente.
+- **Compartir el almacén con otros usuarios de iCloud** (`CKShare`, botón "👥" en la barra
+  superior): invita a otras personas (por enlace, Mensajes, Mail, etc.) para que vean y editen
+  el mismo inventario en tiempo real desde sus propios iPhone.
 
 ## Puesta en marcha
 
@@ -39,20 +42,54 @@ requieren pasos adicionales.
 - `InventarioApp/Info.plist` — permisos de cámara/fotos y el esquema de URL `inv://`.
 - `InventarioApp/InventarioApp.entitlements` — capacidad iCloud/CloudKit y Background Modes.
 - `InventarioApp/Assets.xcassets` — catálogo de recursos (AppIcon y AccentColor, ambos vacíos por ahora; puedes reemplazarlos).
-- `InventarioApp.swift` — punto de entrada de la app; inyecta el `NSManagedObjectContext` y maneja el deep link `inv://item/{uuid}`.
+- `InventarioApp.swift` — punto de entrada de la app; inyecta el `NSManagedObjectContext`, registra el `AppDelegate` y maneja el deep link `inv://item/{uuid}`.
+- `AppDelegate.swift` / `SceneDelegate.swift` — puente a UIKit necesario solo para recibir la aceptación de invitaciones a un almacén compartido (`userDidAcceptCloudKitShareWith`).
+- `CloudSharingView.swift` — envuelve el `UICloudSharingController` nativo (invitar, ver participantes, dejar de compartir).
 - `DeepLinkRouter.swift` — publica el UUID del ítem cuando la app se abre desde un enlace externo.
 - `ItemLink.swift` — construye/parsea el esquema `inv://item/{uuid}`.
-- `Model/Inventario.xcdatamodeld` — modelo de datos de Core Data (entidad `Item`).
+- `Model/Inventario.xcdatamodeld` — modelo de datos de Core Data (entidades `Item` y `Warehouse`).
 - `Model/Item+CoreDataClass.swift`, `Model/Item+CoreDataProperties.swift` — clase `NSManagedObject` generada (codegen manual) para la entidad `Item`.
 - `Model/Item+Extensions.swift` — helpers del ítem: `locationCode`, `qrPayload`, creación y búsqueda por UUID.
-- `Persistence/PersistenceController.swift` — stack de Core Data + CloudKit (`NSPersistentCloudKitContainer`).
+- `Model/Warehouse+CoreDataClass.swift`, `Model/Warehouse+CoreDataProperties.swift` — clase `NSManagedObject` generada (codegen manual) para la entidad `Warehouse`, el objeto raíz que se comparte.
+- `Model/Warehouse+Extensions.swift` — obtiene o crea el almacén por defecto.
+- `Persistence/PersistenceController.swift` — stack de Core Data + CloudKit (`NSPersistentCloudKitContainer`), con almacén privado + compartido, y las operaciones de compartir/aceptar invitación.
 - `QRGenerator.swift` — genera la imagen del QR a partir del payload del ítem.
 - `QRScannerView.swift` — escáner de QR con AVFoundation.
 - `PhotoPicker.swift` — selector de fotos (PhotosUI).
-- `ContentView.swift` — lista/búsqueda de ítems vía `@FetchRequest`, acceso a escanear y agregar.
-- `AddItemView.swift` — formulario para crear un ítem nuevo.
+- `ContentView.swift` — lista/búsqueda de ítems vía `@FetchRequest`, acceso a escanear, agregar y compartir el almacén.
+- `AddItemView.swift` — formulario para crear un ítem nuevo (queda asociado al almacén por defecto).
 - `EditItemView.swift` — formulario para editar un ítem existente.
 - `ItemDetailView.swift` — detalle del ítem: foto, descripción, su QR (compartible) y eliminación.
+
+## Compartir el almacén entre usuarios (CKShare)
+
+En vez de compartir ítem por ítem, todos los ítems cuelgan de un único objeto `Warehouse`
+("Mi almacén", creado automáticamente con el primer ítem) y es **ese** objeto el que se
+comparte: al compartirlo, todos sus ítems relacionados viajan con él a la zona compartida de
+CloudKit, y los que crees después también se añaden automáticamente en cuanto quedan
+relacionados con el almacén.
+
+Cómo probarlo:
+
+1. Toca el botón **👥 (person.2.badge.plus)** en la barra superior. La primera vez se crea el
+   `CKShare` y se abre la hoja nativa de iOS para compartir (`UICloudSharingController”): ahí
+   eliges cómo invitar (Mensajes, Mail, copiar enlace...) y qué permisos das (lectura/escritura).
+2. La persona invitada abre el enlace en su iPhone (con la app instalada) y acepta. Eso dispara
+   `SceneDelegate.windowScene(_:userDidAcceptCloudKitShareWith:)`, que llama a
+   `PersistenceController.acceptShareInvitation(_:)` para añadir el almacén compartido a su
+   almacén persistente "compartido" local.
+3. Puede tardar unos segundos en aparecer tras aceptar (CloudKit sincroniza de forma
+   asíncrona); si no aparece de inmediato, cierra y vuelve a abrir la app.
+4. Volviendo a tocar el botón 👥 puedes reabrir la misma hoja para añadir más gente, cambiar
+   permisos o dejar de compartir.
+
+⚠️ La API de compartir de `NSPersistentCloudKitContainer` (`acceptShareInvitations`, en
+`PersistenceController.swift`) es una de las esquinas menos documentadas de CloudKit y su
+firma exacta ha variado entre versiones de Xcode/iOS. No pude compilar este proyecto en este
+entorno (no hay toolchain de Swift), así que **verifica esa función con el autocompletado de
+Xcode** al abrir el proyecto: si no compila tal cual, ajusta el tipo del closure de finalización
+según lo que te proponga Xcode — el resto de la lógica (crear el share, aceptar la invitación,
+mover los ítems junto con el almacén) no cambia.
 
 ## Notas sobre el modelo de Core Data
 
@@ -60,7 +97,9 @@ Para que `NSPersistentCloudKitContainer` pueda sincronizar correctamente, el esq
 reglas que exige CloudKit:
 
 - Todos los atributos son opcionales (o tienen valor por defecto, como `locationNumber`).
-- No hay restricciones de unicidad ni relaciones ordenadas (CloudKit no las soporta).
+- No hay restricciones de unicidad ni relaciones ordenadas (CloudKit no las soporta); la
+  relación `Item.warehouse` ↔ `Warehouse.items` usa regla de borrado `Nullify` en ambos
+  sentidos (CloudKit no admite `Deny`).
 - La foto (`photoData`) usa **Allows External Storage** para que Core Data la guarde fuera del
   SQLite y CloudKit la sincronice como `CKAsset` en vez de un blob dentro del registro.
 
@@ -72,10 +111,8 @@ para que el proyecto compile igual sin depender de que Xcode regenere esos archi
 ## Próximos pasos sugeridos
 
 - Añadir export CSV / generación de hojas de etiquetas QR en PDF para imprimir.
-- Añadir autenticación y permisos por usuario si varias personas van a usar el almacén.
-- Compartir un mismo almacén entre varios usuarios de iCloud distintos con `CKShare`
-  (`NSPersistentCloudKitContainer` lo soporta, pero requiere una `NSPersistentCloudKitContainer.ShareStore` adicional y UI de invitación).
+- Mostrar en la UI quién tiene acceso al almacén y con qué permisos (hoy solo se ve al tocar 👥, vía la hoja nativa de iOS).
+- Soportar varios almacenes (hoy todos los ítems cuelgan de uno solo, "Mi almacén").
 - Soportar múltiples fotos por ítem y categorías/etiquetas de búsqueda.
 
-Si quieres que adapte el prototipo (compartir almacén entre usuarios, export CSV, UI/UX), dímelo y
-lo preparo.
+Si quieres que adapte el prototipo (export CSV, varios almacenes, UI/UX), dímelo y lo preparo.
