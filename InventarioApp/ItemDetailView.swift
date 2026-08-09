@@ -1,10 +1,10 @@
 import SwiftUI
 
 struct ItemDetailView: View {
-    @EnvironmentObject private var dataStore: DataStore
+    @Environment(\.managedObjectContext) private var viewContext
     @Environment(\.dismiss) private var dismiss
 
-    let item: Item
+    @ObservedObject var item: Item
 
     @State private var showingEdit = false
     @State private var showingDeleteConfirm = false
@@ -23,7 +23,7 @@ struct ItemDetailView: View {
                         Spacer()
                     }
 
-                    Text(item.itemDescription)
+                    Text(item.itemDescriptionValue)
                         .font(.body)
                         .foregroundColor(.primary)
                 }
@@ -75,7 +75,8 @@ struct ItemDetailView: View {
             titleVisibility: .visible
         ) {
             Button("Eliminar", role: .destructive) {
-                dataStore.deleteItem(item)
+                viewContext.delete(item)
+                try? viewContext.save()
                 dismiss()
             }
             Button("Cancelar", role: .cancel) {}
@@ -87,7 +88,7 @@ struct ItemDetailView: View {
 
     @ViewBuilder
     private var photoView: some View {
-        if let fileName = item.photoFileName, let image = dataStore.loadImage(named: fileName) {
+        if let data = item.photoData, let image = UIImage(data: data) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()

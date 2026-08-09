@@ -1,13 +1,13 @@
 import SwiftUI
 
 struct EditItemView: View {
-    @EnvironmentObject private var dataStore: DataStore
+    @Environment(\.managedObjectContext) private var viewContext
     @Environment(\.dismiss) private var dismiss
+
+    @ObservedObject var item: Item
 
     private static let letters = (Character("A")...Character("Z")).map { String($0) }
     private static let numbers = Array(1...200)
-
-    let item: Item
 
     @State private var locationLetter: String
     @State private var locationNumber: Int
@@ -17,9 +17,9 @@ struct EditItemView: View {
 
     init(item: Item) {
         self.item = item
-        _locationLetter = State(initialValue: item.locationLetter)
-        _locationNumber = State(initialValue: item.locationNumber)
-        _description = State(initialValue: item.itemDescription)
+        _locationLetter = State(initialValue: item.locationLetterValue)
+        _locationNumber = State(initialValue: Int(item.locationNumber))
+        _description = State(initialValue: item.itemDescriptionValue)
     }
 
     var body: some View {
@@ -55,27 +55,27 @@ struct EditItemView: View {
                 }
             }
             .onAppear {
-                if let fileName = item.photoFileName {
-                    selectedImage = dataStore.loadImage(named: fileName)
+                if selectedImage == nil, let data = item.photoData {
+                    selectedImage = UIImage(data: data)
                 }
             }
         }
     }
 
     private func save() {
-        var updated = item
-        updated.locationLetter = locationLetter
-        updated.locationNumber = locationNumber
-        updated.itemDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
-
+        item.locationLetter = locationLetter
+        item.locationNumber = Int32(locationNumber)
+        item.itemDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
         if let selectedImageData {
-            if let oldFileName = item.photoFileName {
-                dataStore.deletePhoto(named: oldFileName)
-            }
-            updated.photoFileName = dataStore.savePhoto(selectedImageData)
+            item.photoData = selectedImageData
         }
+        item.updatedAt = Date()
 
-        dataStore.updateItem(updated)
-        dismiss()
+        do {
+            try viewContext.save()
+            dismiss()
+        } catch {
+            assertionFailure("No se pudo actualizar el ítem: \(error)")
+        }
     }
 }

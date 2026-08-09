@@ -1,7 +1,17 @@
+import CoreData
 import SwiftUI
 
 struct ContentView: View {
-    @EnvironmentObject private var dataStore: DataStore
+    @Environment(\.managedObjectContext) private var viewContext
+    @EnvironmentObject private var deepLinkRouter: DeepLinkRouter
+
+    @FetchRequest(
+        sortDescriptors: [
+            NSSortDescriptor(keyPath: \Item.locationLetter, ascending: true),
+            NSSortDescriptor(keyPath: \Item.locationNumber, ascending: true)
+        ]
+    )
+    private var items: FetchedResults<Item>
 
     @State private var searchText = ""
     @State private var showingAddItem = false
@@ -11,20 +21,17 @@ struct ContentView: View {
     @State private var navigationPath = NavigationPath()
 
     private var filteredItems: [Item] {
-        let sorted = dataStore.items.sorted {
-            ($0.locationLetter, $0.locationNumber) < ($1.locationLetter, $1.locationNumber)
-        }
-        guard !searchText.isEmpty else { return sorted }
-        return sorted.filter {
+        guard !searchText.isEmpty else { return Array(items) }
+        return items.filter {
             $0.locationCode.localizedCaseInsensitiveContains(searchText)
-                || $0.itemDescription.localizedCaseInsensitiveContains(searchText)
+                || $0.itemDescriptionValue.localizedCaseInsensitiveContains(searchText)
         }
     }
 
     var body: some View {
         NavigationStack(path: $navigationPath) {
             Group {
-                if dataStore.items.isEmpty {
+                if items.isEmpty {
                     ContentUnavailableView(
                         "Sin ítems",
                         systemImage: "shippingbox",
@@ -32,8 +39,8 @@ struct ContentView: View {
                     )
                 } else {
                     List {
-                        ForEach(filteredItems) { item in
-                            NavigationLink(value: item.id) {
+                        ForEach(filteredItems, id: \.objectID) { item in
+                            NavigationLink(value: item.objectID) {
                                 ItemRow(item: item)
                             }
                         }
@@ -43,8 +50,8 @@ struct ContentView: View {
             }
             .searchable(text: $searchText, prompt: "Buscar por casillero o descripción")
             .navigationTitle("Inventario")
-            .navigationDestination(for: UUID.self) { id in
-                if let item = dataStore.item(withID: id) {
+            .navigationDestination(for: NSManagedObjectID.self) { objectID in
+                if let item = try? viewContext.existingObject(with: objectID) as? Item {
                     ItemDetailView(item: item)
                 } else {
                     Text("Ítem no encontrado")
@@ -90,27 +97,27 @@ struct ContentView: View {
         } message: {
             Text(scanErrorMessage)
         }
-        .onChange(of: dataStore.pendingDeepLinkItemID) { itemID in
-            guard let itemID else { return }
-            navigationPath.append(itemID)
-            dataStore.pendingDeepLinkItemID = nil
+        .onChange(of: deepLinkRouter.pendingItemID) { itemID in
+            guard let itemID, let item = Item.fetchItem(id: itemID, in: viewContext) else { return }
+            navigationPath.append(item.objectID)
+            deepLinkRouter.pendingItemID = nil
         }
     }
 
     private func handleScannedCode(_ code: String) {
         showingScanner = false
-        guard let itemID = ItemLink.itemID(from: code), dataStore.item(withID: itemID) != nil else {
+        guard let itemID = ItemLink.itemID(from: code),
+              let item = Item.fetchItem(id: itemID, in: viewContext) else {
             scanErrorMessage = "Este código QR no corresponde a un ítem del inventario."
             showingScanError = true
             return
         }
-        navigationPath.append(itemID)
+        navigationPath.append(item.objectID)
     }
 }
 
 private struct ItemRow: View {
-    @EnvironmentObject private var dataStore: DataStore
-    let item: Item
+    @ObservedObject var item: Item
 
     var body: some View {
         HStack(spacing: 12) {
@@ -118,7 +125,7 @@ private struct ItemRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.locationCode)
                     .font(.headline)
-                Text(item.itemDescription)
+                Text(item.itemDescriptionValue)
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .lineLimit(2)
@@ -129,7 +136,7 @@ private struct ItemRow: View {
 
     @ViewBuilder
     private var thumbnail: some View {
-        if let fileName = item.photoFileName, let image = dataStore.loadImage(named: fileName) {
+        if let data = item.photoData, let image = UIImage(data: data) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()

@@ -2,15 +2,17 @@ import SwiftUI
 
 @main
 struct InventarioApp: App {
-    @StateObject private var dataStore = DataStore()
+    let persistenceController = PersistenceController.shared
+    @StateObject private var deepLinkRouter = DeepLinkRouter()
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .environmentObject(dataStore)
+                .environment(\.managedObjectContext, persistenceController.container.viewContext)
+                .environmentObject(deepLinkRouter)
                 .onOpenURL { url in
                     if let itemID = ItemLink.itemID(from: url.absoluteString) {
-                        dataStore.pendingDeepLinkItemID = itemID
+                        deepLinkRouter.pendingItemID = itemID
                     }
                 }
         }

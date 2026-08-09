@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 /// Botón que permite elegir una foto de la librería y expone la imagen seleccionada
-/// (y sus datos JPEG) para guardarla en el DataStore.
+/// (y sus datos JPEG) para guardarla en el ítem de Core Data.
 struct PhotoPicker: View {
     @Binding var selectedImage: UIImage?
     @Binding var selectedImageData: Data?

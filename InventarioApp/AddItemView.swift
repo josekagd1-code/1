@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct AddItemView: View {
-    @EnvironmentObject private var dataStore: DataStore
+    @Environment(\.managedObjectContext) private var viewContext
     @Environment(\.dismiss) private var dismiss
 
     private static let letters = (Character("A")...Character("Z")).map { String($0) }
@@ -56,18 +56,20 @@ struct AddItemView: View {
     }
 
     private func save() {
-        var photoFileName: String?
-        if let selectedImageData {
-            photoFileName = dataStore.savePhoto(selectedImageData)
-        }
+        let item = Item(context: viewContext)
+        item.id = UUID()
+        item.locationLetter = locationLetter
+        item.locationNumber = Int32(locationNumber)
+        item.itemDescription = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        item.photoData = selectedImageData
+        item.createdAt = Date()
+        item.updatedAt = Date()
 
-        let item = Item(
-            locationLetter: locationLetter,
-            locationNumber: locationNumber,
-            itemDescription: description.trimmingCharacters(in: .whitespacesAndNewlines),
-            photoFileName: photoFileName
-        )
-        dataStore.addItem(item)
-        dismiss()
+        do {
+            try viewContext.save()
+            dismiss()
+        } catch {
+            assertionFailure("No se pudo guardar el ítem: \(error)")
+        }
     }
 }
